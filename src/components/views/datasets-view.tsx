@@ -1,0 +1,191 @@
+"use client";
+
+import { Database, Plus, ShieldOff } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useConnection } from "wagmi";
+import { ActivityFeed } from "@/components/ledger/activity-feed";
+import { RevokeConsentModal } from "@/components/ledger/confirm-action-modals";
+import { ConsentList, purposeLabel } from "@/components/ledger/consent-list";
+import { DatasetCard, PendingDatasetCard } from "@/components/ledger/dataset-card";
+import { DatasetFileModal } from "@/components/ledger/dataset-file-modal";
+import { WalletGate } from "@/components/ledger/gates";
+import { IndexerNotice } from "@/components/ledger/indexer-notice";
+import { Button } from "@/components/ui/button";
+import { EmptyState, SegmentedControl, Skeleton, Stat } from "@/components/ui/primitives";
+import { useActivity, useConsents, useDatasets } from "@/hooks/use-ledger";
+import { useLocalActivity } from "@/lib/activity";
+import { type Consent, type ConsentStatus } from "@/lib/api";
+import { type Category } from "@/lib/categories";
+import { formatCount } from "@/lib/format";
+import { PageHeader } from "./page-header";
+
+type Tab = "datasets" | "consents" | "activity";
+
+export function DatasetsView() {
+  return (
+    <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-12">
+      <WalletGate
+        title="Your data, your rules"
+        description="Connect the wallet you use as a data owner to register datasets and decide who may train on them."
+      >
+        <OwnerDashboard />
+      </WalletGate>
+    </div>
+  );
+}
+
+function OwnerDashboard() {
+  const { address } = useConnection();
+  const [tab, setTab] = useState<Tab>("datasets");
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [status, setStatus] = useState<ConsentStatus | "all">("all");
+  const [revoking, setRevoking] = useState<Consent | null>(null);
+
+  const datasets = useDatasets({ owner: address, limit: 100 });
+  const consents = useConsents({ owner: address, status: status === "all" ? undefined : status, limit: 100 });
+  const activity = useActivity({ address, limit: 30 });
+  const local = useLocalActivity(address);
+
+  const items = datasets.data?.items;
+
+  // Datasets registered from this browser that the indexer hasn't caught up with.
+  const pending = useMemo(() => {
+    const indexed = new Set(items?.map((d) => d.datasetId));
+    const deleted = new Set(local.filter((e) => e.kind === "delete").map((e) => e.datasetId));
+    return local.filter(
+      (entry) =>
+        entry.kind === "register" &&
+        entry.datasetId &&
+        !indexed.has(entry.datasetId) &&
+        !deleted.has(entry.datasetId),
+    );
+  }, [items, local]);
+
+  const totals = useMemo(
+    () => ({
+      active: items?.filter((d) => d.active).length ?? 0,
+      consents: items?.reduce((sum, d) => sum + d.activeConsentsCount, 0) ?? 0,
+      uses: items?.reduce((sum, d) => sum + d.usagesCount, 0) ?? 0,
+    }),
+    [items],
+  );
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        title="Your data"
+        description="Register encrypted datasets, decide who may use them and see every access."
+        action={
+          <Button onClick={() => setRegisterOpen(true)}>
+            <Plus className="size-4" /> Register dataset
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Stat label="Active datasets" value={formatCount(totals.active)} loading={datasets.isLoading} />
+        <Stat label="Active consents" value={formatCount(totals.consents)} loading={datasets.isLoading} />
+        <Stat label="Recorded uses" value={formatCount(totals.uses)} loading={datasets.isLoading} />
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <SegmentedControl
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "datasets", label: "Datasets", count: datasets.data?.total },
+            { value: "consents", label: "Consents given" },
+            { value: "activity", label: "Activity" },
+          ]}
+        />
+        <IndexerNotice />
+      </div>
+
+      {tab === "datasets" &&
+        (datasets.isLoading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} className="h-56 rounded-[20px]" />
+            ))}
+          </div>
+        ) : !items?.length && pending.length === 0 ? (
+          <EmptyState
+            icon={<Database className="size-6" />}
+            title="No datasets yet"
+            description="Register a file: it's encrypted in your browser, only its fingerprint goes on-chain, and nobody can read it without your consent."
+            action={
+              <Button onClick={() => setRegisterOpen(true)}>
+                <Plus className="size-4" /> Register your first dataset
+              </Button>
+            }
+          />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {pending.map((entry) => (
+              <PendingDatasetCard
+                key={entry.id}
+                datasetId={entry.datasetId!}
+                category={entry.description as Category | undefined}
+              />
+            ))}
+            {items?.map((dataset) => (
+              <DatasetCard key={dataset.datasetId} dataset={dataset} showKeyWarning />
+            ))}
+          </div>
+        ))}
+
+      {tab === "consents" && (
+        <div className="space-y-4">
+          <SegmentedControl
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: "all", label: "All" },
+              { value: "active", label: "Active" },
+              { value: "expired", label: "Expired" },
+              { value: "revoked", label: "Revoked" },
+            ]}
+          />
+          <ConsentList
+            perspective="owner"
+            consents={consents.data?.items}
+            loading={consents.isLoading}
+            actions={(consent) =>
+              consent.status === "active" && (
+                <Button size="sm" variant="danger" onClick={() => setRevoking(consent)}>
+                  <ShieldOff className="size-3.5" /> Revoke
+                </Button>
+              )
+            }
+            empty={
+              <EmptyState
+                title="No consents here"
+                description="Open a dataset and grant a consent to a company for a specific purpose."
+              />
+            }
+          />
+        </div>
+      )}
+
+      {tab === "activity" && (
+        <ActivityFeed items={activity.data} loading={activity.isLoading} emptyLabel="Nothing happened with your data yet" />
+      )}
+
+      <DatasetFileModal mode={{ kind: "register" }} open={registerOpen} onClose={() => setRegisterOpen(false)} />
+
+      {revoking && (
+        <RevokeConsentModal
+          open
+          onClose={() => setRevoking(null)}
+          consent={{
+            datasetId: revoking.datasetId,
+            grantee: revoking.grantee,
+            purpose: revoking.purpose,
+            purposeText: purposeLabel(revoking),
+            granteeName: revoking.granteeCompany?.name,
+          }}
+        />
+      )}
+    </div>
+  );
+}
