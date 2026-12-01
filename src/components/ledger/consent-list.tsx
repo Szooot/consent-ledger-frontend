@@ -6,7 +6,7 @@ import { type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/primitives";
 import { type Consent } from "@/lib/api";
 import { formatDate, shortHash } from "@/lib/format";
-import { CategoryBadge, ConsentStatusBadge } from "./badges";
+import { ConsentStatusBadge } from "./badges";
 import { AddressLink } from "./links";
 
 export function purposeLabel(consent: Pick<Consent, "purposeText" | "purpose">) {
@@ -60,23 +60,17 @@ export function ConsentList({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-2">
               {perspective === "owner" ? (
                 <span className="inline-flex items-center gap-1.5">
-                  to <AddressLink address={consent.grantee} company={consent.granteeCompany} />
+                  to <AddressLink address={consent.grantee} company={consent.company} />
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5">
-                  Dataset #{consent.datasetId}
-                  {consent.category && <CategoryBadge category={consent.category} />}
-                </span>
+                <span>Dataset #{consent.datasetId}</span>
               )}
               <span>
-                {consent.status === "revoked"
+                {consent.status === "Revoked"
                   ? `revoked ${formatDate(consent.revokedAt)}`
                   : consent.expiresAt
-                    ? `${consent.status === "expired" ? "expired" : "until"} ${formatDate(consent.expiresAt)}`
+                    ? `${consent.status === "Expired" ? "expired" : "until"} ${formatDate(consent.expiresAt)}`
                     : "no expiry"}
-              </span>
-              <span>
-                {consent.usagesCount} {consent.usagesCount === 1 ? "use" : "uses"}
               </span>
             </div>
           </div>

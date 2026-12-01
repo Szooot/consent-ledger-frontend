@@ -22,10 +22,10 @@ export function CategoryBadge({ category, className }: { category: Category; cla
 }
 
 const STATUS: Record<ConsentStatus, { label: string; tone: "success" | "neutral" | "critical" | "warning" }> = {
-  active: { label: "Active", tone: "success" },
-  expired: { label: "Expired", tone: "neutral" },
-  revoked: { label: "Revoked", tone: "critical" },
-  datasetDeleted: { label: "Dataset deleted", tone: "warning" },
+  Valid: { label: "Active", tone: "success" },
+  Expired: { label: "Expired", tone: "neutral" },
+  Revoked: { label: "Revoked", tone: "critical" },
+  DatasetDeleted: { label: "Dataset deleted", tone: "warning" },
 };
 
 export function ConsentStatusBadge({ status }: { status: ConsentStatus }) {

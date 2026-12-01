@@ -2,7 +2,7 @@
 
 Web app for [Consent Ledger](https://github.com/Szooot/consent-ledger): data owners register encrypted datasets and grant or revoke consents for AI training, companies request keys under a valid consent, and anyone can audit the ledger.
 
-Built with Next.js 16 (App Router, Cache Components), viem and wagmi, and Tailwind CSS 4. It talks to [consent-ledger-backend](https://github.com/Szooot/consent-ledger-backend) (relayer, SIWE sign-in, key service, companies, ledger API) and reads the contracts directly for live state.
+Built with Next.js 16 (App Router, Cache Components), viem and wagmi, and Tailwind CSS 4. It talks to [consent-ledger-backend](https://github.com/Szooot/consent-ledger-backend) (relayer, SIWE sign-in, key service, companies, read API) and reads the contracts directly for live state.
 
 ## Getting started
 
@@ -57,7 +57,9 @@ Connecting is enough to browse. Actions that need the backend to know who you ar
 
 **Explore** (`/explore`, `/datasets/[id]`, `/consents/[id]`, `/address/[address]`)
 
-Public views of datasets, consents, data usage and activity. Lists come from the backend's ledger API (indexer tables, finalized blocks only, so new actions appear after ~15 minutes); detail pages also read the contracts live, e.g. `hasValidConsent` on a consent page.
+Public views of datasets, consents, data usage and activity. Lists come from the backend's read API (`/datasets`, `/consents`, `/usages`, `/status/indexer`), which serves the indexer tables: finalized blocks only, so new actions appear after ~15 minutes. Detail pages also read the contracts live, e.g. `hasValidConsent` on a consent page.
+
+The API has no activity or totals endpoint, so the app builds them (`src/lib/ledger-activity.ts`, `useStats`): exact events come from the dataset and consent `history` and from usages; in lists, grants and revocations are derived from the consents' timestamps (no transaction link, and a renewed consent shows only its latest grant). Landing and explorer totals are the `total` of one-item pages.
 
 ### Encrypted file format
 

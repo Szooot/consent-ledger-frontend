@@ -2,7 +2,7 @@ import { FilePlus2, KeyRound, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/primitives";
-import { type ActivityItem, type ActivityType } from "@/lib/api";
+import { type ActivityItem, type ActivityType } from "@/lib/ledger-activity";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 import { RelativeTime } from "@/components/ui/relative-time";
@@ -48,7 +48,7 @@ export function ActivityFeed({
         const meta = TYPES[item.type];
         return (
           <li
-            key={`${item.blockNumber}-${item.logIndex}`}
+            key={item.id}
             className="flex gap-3 rounded-2xl px-2 py-3 transition-colors hover:bg-surface-2"
           >
             <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", meta.className)}>
@@ -67,8 +67,8 @@ export function ActivityFeed({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-2">
                 {item.grantee && (
                   <span className="inline-flex items-center gap-1">
-                    {item.kind === "usage" ? "by" : "to"}
-                    <AddressLink address={item.grantee} company={item.granteeCompany} />
+                    {item.type === "Used" ? "by" : "to"}
+                    <AddressLink address={item.grantee} company={item.company} />
                   </span>
                 )}
                 {item.purposeText && (
@@ -86,7 +86,7 @@ export function ActivityFeed({
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1 text-xs text-neutral-3">
               <RelativeTime value={item.timestamp} />
-              <TxLink hash={item.transactionHash} />
+              {item.transactionHash && <TxLink hash={item.transactionHash} />}
             </div>
           </li>
         );

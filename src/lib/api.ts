@@ -24,82 +24,74 @@ export interface Dataset {
   category: Category;
   cidDigest: Hex;
   active: boolean;
+  /** Whether the key service holds the dataset's AES key. */
   hasKey: boolean;
-  createdAt: string | null;
-  createdAtBlock: string;
-  updatedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
   deletedAt: string | null;
   createdTransaction: Hex;
-  consentsCount: number;
-  activeConsentsCount: number;
-  usagesCount: number;
 }
 
-export type ConsentStatus = "active" | "expired" | "revoked" | "datasetDeleted";
+export interface DatasetEvent {
+  type: "Registered" | "Updated" | "Deleted";
+  blockNumber: string;
+  transactionHash: Hex;
+  timestamp: string;
+  cidDigest: Hex | null;
+}
+
+export interface DatasetDetails extends Dataset {
+  history: DatasetEvent[];
+}
+
+/** Computed by the backend at read time. */
+export type ConsentStatus = "Valid" | "Expired" | "Revoked" | "DatasetDeleted";
 
 export interface Consent {
   consentId: Hex;
   datasetId: string;
   owner: Address | null;
-  category: Category | null;
   grantee: Address;
-  granteeCompany: CompanySummary | null;
+  company: CompanySummary | null;
   purpose: Hex;
   purposeText: string | null;
+  /** null: never expires. */
   expiresAt: string | null;
-  grantedAt: string | null;
-  grantedAtBlock: string;
+  status: ConsentStatus;
+  grantedAt: string;
   revokedAt: string | null;
   grantsCount: number;
+}
+
+export interface ConsentEvent {
+  type: "Granted" | "Revoked";
+  blockNumber: string;
+  transactionHash: Hex;
+  timestamp: string;
+  expiresAt: string | null;
+}
+
+export interface ConsentDetails extends Consent {
   usagesCount: number;
-  status: ConsentStatus;
+  history: ConsentEvent[];
 }
 
 export interface Usage {
+  evidenceHash: Hex;
   consentId: Hex;
   datasetId: string;
   grantee: Address;
-  granteeCompany: CompanySummary | null;
+  company: CompanySummary | null;
   purpose: Hex;
   purposeText: string | null;
-  evidenceHash: Hex;
-  transactionHash: Hex;
   blockNumber: string;
-  logIndex: number;
-  timestamp: string | null;
+  transactionHash: Hex;
+  timestamp: string;
 }
 
-export type ActivityType = "Registered" | "Updated" | "Deleted" | "Granted" | "Revoked" | "Used";
-
-export interface ActivityItem {
-  kind: "dataset" | "consent" | "usage";
-  type: ActivityType;
-  blockNumber: string;
-  logIndex: number;
-  transactionHash: Hex;
-  timestamp: string | null;
-  datasetId: string;
-  owner: Address | null;
-  category: Category | null;
-  cidDigest: Hex | null;
-  consentId: Hex | null;
-  grantee: Address | null;
-  granteeCompany: CompanySummary | null;
-  purpose: Hex | null;
-  purposeText: string | null;
-  expiresAt: string | null;
-  evidenceHash: Hex | null;
-}
-
-export interface LedgerStats {
-  datasets: number;
-  activeDatasets: number;
-  consents: number;
-  activeConsents: number;
-  usages: number;
-  companies: number;
-  indexedBlock: string | null;
-  indexedAt: string | null;
+export interface IndexerStatus {
+  chainId: number;
+  runners: { runner: string; version: number; lastIndexedBlock: string; lastRunAt: string }[];
 }
 
 export interface Company {
@@ -313,9 +305,7 @@ export const api = {
   },
 
   ledger: {
-    stats: () => request<LedgerStats>("/stats"),
-    activity: (query: { address?: string; datasetId?: string; consentId?: string; limit?: number }) =>
-      request<ActivityItem[]>("/activity", { query }),
+    indexerStatus: () => request<IndexerStatus>("/status/indexer"),
     datasets: (query: {
       owner?: string;
       category?: Category;
@@ -323,21 +313,22 @@ export const api = {
       limit?: number;
       offset?: number;
     }) => request<Page<Dataset>>("/datasets", { query }),
-    dataset: (datasetId: string) => request<Dataset>(`/datasets/${datasetId}`),
+    dataset: (datasetId: string) => request<DatasetDetails>(`/datasets/${datasetId}`),
     consents: (query: {
       datasetId?: string;
-      grantee?: string;
       owner?: string;
+      grantee?: string;
+      purpose?: Hex;
       status?: ConsentStatus;
       limit?: number;
       offset?: number;
     }) => request<Page<Consent>>("/consents", { query }),
-    consent: (consentId: string) => request<Consent>(`/consents/${consentId}`),
+    consent: (consentId: string) => request<ConsentDetails>(`/consents/${consentId}`),
     usages: (query: {
       datasetId?: string;
-      consentId?: string;
-      grantee?: string;
       owner?: string;
+      grantee?: string;
+      consentId?: string;
       limit?: number;
       offset?: number;
     }) => request<Page<Usage>>("/usages", { query }),

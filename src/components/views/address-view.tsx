@@ -1,16 +1,16 @@
 "use client";
 
 import { ArrowUpRight, BadgeCheck, Database } from "lucide-react";
-import { use, useState } from "react";
+import { use, useMemo, useState } from "react";
 import { type Address, getAddress, isAddress, isAddressEqual } from "viem";
 import { useConnection } from "wagmi";
 import { ActivityFeed } from "@/components/ledger/activity-feed";
 import { ConsentList } from "@/components/ledger/consent-list";
-import { DatasetCard } from "@/components/ledger/dataset-card";
+import { countByDataset, DatasetCard, NO_COUNTS } from "@/components/ledger/dataset-card";
 import { AddressAvatar } from "@/components/wallet/address-avatar";
 import { Badge, CopyButton, EmptyState, SegmentedControl, Skeleton } from "@/components/ui/primitives";
 import { explorerUrl } from "@/config/env";
-import { useActivity, useCompany, useConsents, useDatasets } from "@/hooks/use-ledger";
+import { useActivity, useCompany, useConsents, useDatasets, useUsages } from "@/hooks/use-ledger";
 import { shortAddress } from "@/lib/format";
 
 type Tab = "datasets" | "received" | "given" | "activity";
@@ -35,7 +35,12 @@ function AddressProfile({ address }: { address: Address }) {
   const datasets = useDatasets({ owner: address, limit: 100 });
   const received = useConsents({ grantee: address, limit: 100 });
   const given = useConsents({ owner: address, limit: 100 });
+  const ownerUsages = useUsages({ owner: address, limit: 100 });
   const activity = useActivity({ address, limit: 40 });
+  const counts = useMemo(
+    () => (given.data && ownerUsages.data ? countByDataset(given.data.items, ownerUsages.data.items) : undefined),
+    [given.data, ownerUsages.data],
+  );
 
   const isMe = Boolean(me && isAddressEqual(me, address));
   const defaultTab: Tab = company.data ? "received" : "datasets";
@@ -91,7 +96,11 @@ function AddressProfile({ address }: { address: Address }) {
         ) : datasets.data?.items.length ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {datasets.data.items.map((dataset) => (
-              <DatasetCard key={dataset.datasetId} dataset={dataset} />
+              <DatasetCard
+                key={dataset.datasetId}
+                dataset={dataset}
+                counts={counts && (counts.get(dataset.datasetId) ?? NO_COUNTS)}
+              />
             ))}
           </div>
         ) : (

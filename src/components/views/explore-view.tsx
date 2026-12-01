@@ -9,7 +9,7 @@ import { AddressLink } from "@/components/ledger/links";
 import { resolveSearch } from "@/components/layout/search-bar";
 import { Button } from "@/components/ui/button";
 import { Card, Skeleton, Stat } from "@/components/ui/primitives";
-import { useActivity, useCompanies, useDatasets, useStats } from "@/hooks/use-ledger";
+import { useActivity, useCompanies, useDatasets, useIndexerStatus, useStats } from "@/hooks/use-ledger";
 import { formatCount } from "@/lib/format";
 import { RelativeTime } from "@/components/ui/relative-time";
 import { PageHeader } from "./page-header";
@@ -19,6 +19,7 @@ export function ExploreView() {
   const [query, setQuery] = useState("");
   const [invalid, setInvalid] = useState(false);
   const stats = useStats();
+  const indexer = useIndexerStatus();
   const activity = useActivity({ limit: 25 });
   const datasets = useDatasets({ limit: 6, active: true });
   const companies = useCompanies();
@@ -76,8 +77,8 @@ export function ExploreView() {
         <section className="space-y-4">
           <div className="flex items-baseline justify-between">
             <h2 className="text-xl font-semibold">Recent activity</h2>
-            {stats.data?.indexedAt && (
-              <span className="text-xs text-neutral-3">synced <RelativeTime value={stats.data.indexedAt} /></span>
+            {indexer.data && (
+              <span className="text-xs text-neutral-3">synced <RelativeTime value={indexer.data.indexedAt} /></span>
             )}
           </div>
           <ActivityFeed items={activity.data} loading={activity.isLoading} emptyLabel="The ledger is empty so far" />

@@ -2,7 +2,7 @@
 
 import { ArrowUpRight, Info, KeyRound, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { use, useState } from "react";
+import { use, useMemo, useState } from "react";
 import { isAddressEqual } from "viem";
 import { useConnection } from "wagmi";
 import { ActivityFeed } from "@/components/ledger/activity-feed";
@@ -14,11 +14,12 @@ import { GrantConsentModal } from "@/components/ledger/grant-consent-modal";
 import { AddressLink, TxLink } from "@/components/ledger/links";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CopyButton, EmptyState, KeyValue, SegmentedControl, Skeleton } from "@/components/ui/primitives";
-import { useActivity, useConsents, useDataset, useOnchainDataset } from "@/hooks/use-ledger";
+import { useConsents, useDataset, useOnchainDataset, useUsages } from "@/hooks/use-ledger";
 import { type Consent, type ConsentStatus } from "@/lib/api";
 import { CATEGORY_META } from "@/lib/categories";
 import { formatDate, formatDateTime, shortHash } from "@/lib/format";
 import { digestToCids, gatewayUrl } from "@/lib/ipfs";
+import { consentActivity, datasetHistoryActivity, mergeActivity, usageActivity } from "@/lib/ledger-activity";
 import { PageHeader } from "./page-header";
 
 export function DatasetDetailView({ params }: { params: Promise<{ datasetId: string }> }) {
@@ -46,7 +47,8 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const onchain = useOnchainDataset(datasetId);
   const [status, setStatus] = useState<ConsentStatus | "all">("all");
   const consents = useConsents({ datasetId, status: status === "all" ? undefined : status, limit: 100 });
-  const activity = useActivity({ datasetId, limit: 30 });
+  const allConsents = useConsents({ datasetId, limit: 100 });
+  const usages = useUsages({ datasetId, limit: 50 });
 
   const [grantOpen, setGrantOpen] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
@@ -56,6 +58,22 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const loading = onchain.isLoading && indexed.isLoading;
   const chain = onchain.data;
   const db = indexed.data;
+
+  // Exact dataset events plus the latest grant/revocation of each consent and every use.
+  const activity = useMemo(
+    () =>
+      mergeActivity(
+        [
+          db ? datasetHistoryActivity(db) : [],
+          allConsents.data?.items.flatMap(consentActivity) ?? [],
+          usages.data?.items.map(usageActivity) ?? [],
+        ],
+        30,
+      ),
+    [db, allConsents.data, usages.data],
+  );
+  const activityLoading = indexed.isLoading || allConsents.isLoading || usages.isLoading;
+  const activeConsents = allConsents.data?.items.filter((c) => c.status === "Valid").length ?? 0;
 
   if (loading) {
     return (
@@ -160,9 +178,9 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                 onChange={setStatus}
                 options={[
                   { value: "all", label: "All" },
-                  { value: "active", label: "Active" },
-                  { value: "expired", label: "Expired" },
-                  { value: "revoked", label: "Revoked" },
+                  { value: "Valid", label: "Active" },
+                  { value: "Expired", label: "Expired" },
+                  { value: "Revoked", label: "Revoked" },
                 ]}
               />
             </div>
@@ -172,7 +190,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
               loading={consents.isLoading}
               actions={(consent) =>
                 isOwner &&
-                consent.status === "active" && (
+                consent.status === "Valid" && (
                   <Button size="sm" variant="danger" onClick={() => setRevoking(consent)}>
                     <ShieldOff className="size-3.5" /> Revoke
                   </Button>
@@ -200,7 +218,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
 
           <section className="space-y-4">
             <h2 className="text-xl font-semibold">History</h2>
-            <ActivityFeed items={activity.data} loading={activity.isLoading} showDataset={false} />
+            <ActivityFeed items={activity} loading={activityLoading} showDataset={false} />
           </section>
         </div>
 
@@ -246,9 +264,9 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
             {db && (
               <>
                 <KeyValue label="Consents">
-                  {db.activeConsentsCount} active / {db.consentsCount} total
+                  {activeConsents} active / {allConsents.data?.total ?? 0} total
                 </KeyValue>
-                <KeyValue label="Recorded uses">{db.usagesCount}</KeyValue>
+                <KeyValue label="Recorded uses">{usages.data?.total ?? 0}</KeyValue>
                 {isOwner && (
                   <KeyValue label="Key in key service">
                     {db.hasKey ? <Badge tone="success">Stored</Badge> : <Badge tone="warning">Missing</Badge>}
@@ -281,7 +299,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
                 grantee: revoking.grantee,
                 purpose: revoking.purpose,
                 purposeText: purposeLabel(revoking),
-                granteeName: revoking.granteeCompany?.name,
+                granteeName: revoking.company?.name,
               }}
             />
           )}

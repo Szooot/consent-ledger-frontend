@@ -7,6 +7,7 @@ import { consentManager, datasetRegistry, usageLog } from "@/config/contracts";
 import { env } from "@/config/env";
 import { api, type ConsentStatus, isNotFound } from "@/lib/api";
 import { type Category, categoryFromIndex } from "@/lib/categories";
+import { consentActivity, datasetActivity, mergeActivity, usageActivity } from "@/lib/ledger-activity";
 import { useSession } from "@/providers/session";
 
 const REFRESH_MS = 30_000;
@@ -14,6 +15,7 @@ const REFRESH_MS = 30_000;
 export const ledgerKeys = {
   all: ["ledger"] as const,
   stats: () => [...ledgerKeys.all, "stats"] as const,
+  indexer: () => [...ledgerKeys.all, "indexer"] as const,
   activity: (params: object) => [...ledgerKeys.all, "activity", params] as const,
   datasets: (params: object) => [...ledgerKeys.all, "datasets", params] as const,
   dataset: (id: string) => [...ledgerKeys.all, "dataset", id] as const,
@@ -24,18 +26,85 @@ export const ledgerKeys = {
   ownCompany: (address: string | undefined) => ["companies", "me", address] as const,
 };
 
+export interface LedgerStats {
+  activeDatasets: number;
+  activeConsents: number;
+  usages: number;
+  companies: number;
+}
+
+/** Totals for the landing page and the explorer, from the `total` of one-item pages. */
 export function useStats() {
   return useQuery({
     queryKey: ledgerKeys.stats(),
-    queryFn: api.ledger.stats,
+    queryFn: async (): Promise<LedgerStats> => {
+      const [datasets, consents, usages, companies] = await Promise.all([
+        api.ledger.datasets({ active: true, limit: 1 }),
+        api.ledger.consents({ status: "Valid", limit: 1 }),
+        api.ledger.usages({ limit: 1 }),
+        api.companies.list(),
+      ]);
+      return {
+        activeDatasets: datasets.total,
+        activeConsents: consents.total,
+        usages: usages.total,
+        companies: companies.length,
+      };
+    },
     refetchInterval: REFRESH_MS,
   });
 }
 
-export function useActivity(params: { address?: string; datasetId?: string; consentId?: string; limit?: number }) {
+/** How far the indexer got: the runner furthest behind decides what lists show. */
+export function useIndexerStatus() {
+  return useQuery({
+    queryKey: ledgerKeys.indexer(),
+    queryFn: async () => {
+      const { runners } = await api.ledger.indexerStatus();
+      if (!runners.length) return null;
+      const behind = runners.reduce((min, runner) =>
+        BigInt(runner.lastIndexedBlock) < BigInt(min.lastIndexedBlock) ? runner : min,
+      );
+      return { indexedBlock: behind.lastIndexedBlock, indexedAt: behind.lastRunAt };
+    },
+    refetchInterval: REFRESH_MS,
+  });
+}
+
+/**
+ * Recent events of the whole ledger, or of one address (as dataset owner or
+ * grantee), merged from the dataset, consent and usage lists.
+ */
+export function useActivity(params: { address?: string; limit: number }) {
+  const { address, limit } = params;
+
   return useQuery({
     queryKey: ledgerKeys.activity(params),
-    queryFn: () => api.ledger.activity(params),
+    queryFn: async () => {
+      const page = { limit };
+      const [datasets, consents, usages] = address
+        ? await Promise.all([
+            api.ledger.datasets({ owner: address, ...page }).then((p) => p.items),
+            Promise.all([
+              api.ledger.consents({ owner: address, ...page }),
+              api.ledger.consents({ grantee: address, ...page }),
+            ]).then((pages) => pages.flatMap((p) => p.items)),
+            Promise.all([
+              api.ledger.usages({ owner: address, ...page }),
+              api.ledger.usages({ grantee: address, ...page }),
+            ]).then((pages) => pages.flatMap((p) => p.items)),
+          ])
+        : await Promise.all([
+            api.ledger.datasets(page).then((p) => p.items),
+            api.ledger.consents(page).then((p) => p.items),
+            api.ledger.usages(page).then((p) => p.items),
+          ]);
+
+      return mergeActivity(
+        [datasets.flatMap(datasetActivity), consents.flatMap(consentActivity), usages.map(usageActivity)],
+        limit,
+      );
+    },
     refetchInterval: REFRESH_MS,
   });
 }
@@ -74,6 +143,7 @@ export function useConsents(
     datasetId?: string;
     grantee?: string;
     owner?: string;
+    purpose?: Hex;
     status?: ConsentStatus;
     limit?: number;
     offset?: number;

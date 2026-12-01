@@ -6,13 +6,13 @@ import { useConnection } from "wagmi";
 import { ActivityFeed } from "@/components/ledger/activity-feed";
 import { RevokeConsentModal } from "@/components/ledger/confirm-action-modals";
 import { ConsentList, purposeLabel } from "@/components/ledger/consent-list";
-import { DatasetCard, PendingDatasetCard } from "@/components/ledger/dataset-card";
+import { countByDataset, DatasetCard, NO_COUNTS, PendingDatasetCard } from "@/components/ledger/dataset-card";
 import { DatasetFileModal } from "@/components/ledger/dataset-file-modal";
 import { WalletGate } from "@/components/ledger/gates";
 import { IndexerNotice } from "@/components/ledger/indexer-notice";
 import { Button } from "@/components/ui/button";
 import { EmptyState, SegmentedControl, Skeleton, Stat } from "@/components/ui/primitives";
-import { useActivity, useConsents, useDatasets } from "@/hooks/use-ledger";
+import { useActivity, useConsents, useDatasets, useUsages } from "@/hooks/use-ledger";
 import { useLocalActivity } from "@/lib/activity";
 import { type Consent, type ConsentStatus } from "@/lib/api";
 import { type Category } from "@/lib/categories";
@@ -43,6 +43,8 @@ function OwnerDashboard() {
 
   const datasets = useDatasets({ owner: address, limit: 100 });
   const consents = useConsents({ owner: address, status: status === "all" ? undefined : status, limit: 100 });
+  const allConsents = useConsents({ owner: address, limit: 100 });
+  const usages = useUsages({ owner: address, limit: 100 });
   const activity = useActivity({ address, limit: 30 });
   const local = useLocalActivity(address);
 
@@ -61,13 +63,18 @@ function OwnerDashboard() {
     );
   }, [items, local]);
 
+  const counts = useMemo(
+    () => (allConsents.data && usages.data ? countByDataset(allConsents.data.items, usages.data.items) : undefined),
+    [allConsents.data, usages.data],
+  );
+
   const totals = useMemo(
     () => ({
       active: items?.filter((d) => d.active).length ?? 0,
-      consents: items?.reduce((sum, d) => sum + d.activeConsentsCount, 0) ?? 0,
-      uses: items?.reduce((sum, d) => sum + d.usagesCount, 0) ?? 0,
+      consents: allConsents.data?.items.filter((c) => c.status === "Valid").length ?? 0,
+      uses: usages.data?.total ?? 0,
     }),
-    [items],
+    [items, allConsents.data, usages.data],
   );
 
   return (
@@ -84,8 +91,8 @@ function OwnerDashboard() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat label="Active datasets" value={formatCount(totals.active)} loading={datasets.isLoading} />
-        <Stat label="Active consents" value={formatCount(totals.consents)} loading={datasets.isLoading} />
-        <Stat label="Recorded uses" value={formatCount(totals.uses)} loading={datasets.isLoading} />
+        <Stat label="Active consents" value={formatCount(totals.consents)} loading={allConsents.isLoading} />
+        <Stat label="Recorded uses" value={formatCount(totals.uses)} loading={usages.isLoading} />
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -129,7 +136,12 @@ function OwnerDashboard() {
               />
             ))}
             {items?.map((dataset) => (
-              <DatasetCard key={dataset.datasetId} dataset={dataset} showKeyWarning />
+              <DatasetCard
+                key={dataset.datasetId}
+                dataset={dataset}
+                counts={counts && (counts.get(dataset.datasetId) ?? NO_COUNTS)}
+                showKeyWarning
+              />
             ))}
           </div>
         ))}
@@ -141,9 +153,9 @@ function OwnerDashboard() {
             onChange={setStatus}
             options={[
               { value: "all", label: "All" },
-              { value: "active", label: "Active" },
-              { value: "expired", label: "Expired" },
-              { value: "revoked", label: "Revoked" },
+              { value: "Valid", label: "Active" },
+              { value: "Expired", label: "Expired" },
+              { value: "Revoked", label: "Revoked" },
             ]}
           />
           <ConsentList
@@ -151,7 +163,7 @@ function OwnerDashboard() {
             consents={consents.data?.items}
             loading={consents.isLoading}
             actions={(consent) =>
-              consent.status === "active" && (
+              consent.status === "Valid" && (
                 <Button size="sm" variant="danger" onClick={() => setRevoking(consent)}>
                   <ShieldOff className="size-3.5" /> Revoke
                 </Button>
@@ -182,7 +194,7 @@ function OwnerDashboard() {
             grantee: revoking.grantee,
             purpose: revoking.purpose,
             purposeText: purposeLabel(revoking),
-            granteeName: revoking.granteeCompany?.name,
+            granteeName: revoking.company?.name,
           }}
         />
       )}

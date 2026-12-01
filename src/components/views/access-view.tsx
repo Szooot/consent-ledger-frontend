@@ -32,7 +32,7 @@ export function AccessView() {
 function GranteeDashboard() {
   const { address } = useConnection();
   const [tab, setTab] = useState<"consents" | "usage">("consents");
-  const [status, setStatus] = useState<ConsentStatus | "all">("active");
+  const [status, setStatus] = useState<ConsentStatus | "all">("Valid");
   const [accessing, setAccessing] = useState<Consent | null>(null);
 
   const company = useCompany(address);
@@ -42,7 +42,7 @@ function GranteeDashboard() {
 
   const totals = useMemo(
     () => ({
-      active: all.data?.items.filter((c) => c.status === "active").length ?? 0,
+      active: all.data?.items.filter((c) => c.status === "Valid").length ?? 0,
       datasets: new Set(all.data?.items.map((c) => c.datasetId)).size,
     }),
     [all.data],
@@ -81,10 +81,10 @@ function GranteeDashboard() {
             value={status}
             onChange={setStatus}
             options={[
-              { value: "active", label: "Active" },
+              { value: "Valid", label: "Active" },
               { value: "all", label: "All" },
-              { value: "expired", label: "Expired" },
-              { value: "revoked", label: "Revoked" },
+              { value: "Expired", label: "Expired" },
+              { value: "Revoked", label: "Revoked" },
             ]}
           />
           <ConsentList
@@ -92,7 +92,7 @@ function GranteeDashboard() {
             consents={consents.data?.items}
             loading={consents.isLoading}
             actions={(consent) =>
-              consent.status === "active" && (
+              consent.status === "Valid" && (
                 <Button size="sm" onClick={() => setAccessing(consent)}>
                   <Download className="size-3.5" /> Access data
                 </Button>

@@ -2,20 +2,21 @@
 
 import { CheckCircle2, Download, ShieldOff, XCircle } from "lucide-react";
 import Link from "next/link";
-import { use, useState } from "react";
+import { use, useMemo, useState } from "react";
 import { isAddressEqual } from "viem";
 import { useConnection } from "wagmi";
 import { AccessDataModal } from "@/components/ledger/access-data-modal";
 import { ActivityFeed } from "@/components/ledger/activity-feed";
-import { CategoryBadge, ConsentStatusBadge } from "@/components/ledger/badges";
+import { ConsentStatusBadge } from "@/components/ledger/badges";
 import { RevokeConsentModal } from "@/components/ledger/confirm-action-modals";
 import { purposeLabel } from "@/components/ledger/consent-list";
 import { AddressLink, TxLink } from "@/components/ledger/links";
 import { Button } from "@/components/ui/button";
 import { Card, CopyButton, EmptyState, KeyValue, Skeleton } from "@/components/ui/primitives";
-import { useActivity, useConsent, useOnchainConsent, useUsages } from "@/hooks/use-ledger";
+import { useConsent, useOnchainConsent, useUsages } from "@/hooks/use-ledger";
 import { cn } from "@/lib/cn";
 import { formatDateTime, shortHash } from "@/lib/format";
+import { consentHistoryActivity, mergeActivity, usageActivity } from "@/lib/ledger-activity";
 import { RelativeTime } from "@/components/ui/relative-time";
 import { PageHeader } from "./page-header";
 
@@ -44,8 +45,11 @@ function ConsentDetail({ consentId }: { consentId: string }) {
   const onchain = useOnchainConsent(
     data ? { datasetId: data.datasetId, grantee: data.grantee, purpose: data.purpose } : null,
   );
-  const activity = useActivity({ consentId, limit: 50 });
   const usages = useUsages({ consentId, limit: 50 });
+  const activity = useMemo(
+    () => mergeActivity([data ? consentHistoryActivity(data) : [], usages.data?.items.map(usageActivity) ?? []]),
+    [data, usages.data],
+  );
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
 
@@ -72,7 +76,7 @@ function ConsentDetail({ consentId }: { consentId: string }) {
   const live = onchain.data;
   const isOwner = Boolean(address && data.owner && isAddressEqual(address, data.owner));
   const isGrantee = Boolean(address && isAddressEqual(address, data.grantee));
-  const validNow = live?.valid ?? data.status === "active";
+  const validNow = live?.valid ?? data.status === "Valid";
 
   return (
     <Shell>
@@ -86,7 +90,6 @@ function ConsentDetail({ consentId }: { consentId: string }) {
         description={
           <span className="flex flex-wrap items-center gap-2">
             <ConsentStatusBadge status={data.status} />
-            {data.category && <CategoryBadge category={data.category} />}
           </span>
         }
         action={
@@ -96,7 +99,7 @@ function ConsentDetail({ consentId }: { consentId: string }) {
                 <Download className="size-4" /> Access data
               </Button>
             )}
-            {isOwner && data.status === "active" && (
+            {isOwner && data.status === "Valid" && (
               <Button variant="danger" onClick={() => setRevokeOpen(true)}>
                 <ShieldOff className="size-4" /> Revoke
               </Button>
@@ -167,7 +170,7 @@ function ConsentDetail({ consentId }: { consentId: string }) {
 
           <section className="space-y-4">
             <h2 className="text-xl font-semibold">History</h2>
-            <ActivityFeed items={activity.data} loading={activity.isLoading} showDataset={false} />
+            <ActivityFeed items={activity} loading={usages.isLoading} showDataset={false} />
           </section>
         </div>
 
@@ -180,7 +183,7 @@ function ConsentDetail({ consentId }: { consentId: string }) {
               </KeyValue>
             )}
             <KeyValue label="Recipient">
-              <AddressLink address={data.grantee} company={data.granteeCompany} you={isGrantee} />
+              <AddressLink address={data.grantee} company={data.company} you={isGrantee} />
             </KeyValue>
             <KeyValue label="Dataset">
               <Link href={`/datasets/${data.datasetId}`} className="hover:text-accent-1">
@@ -219,7 +222,7 @@ function ConsentDetail({ consentId }: { consentId: string }) {
             grantee: data.grantee,
             purpose: data.purpose,
             purposeText: purposeLabel(data),
-            granteeName: data.granteeCompany?.name,
+            granteeName: data.company?.name,
           }}
         />
       )}

@@ -1,12 +1,27 @@
 import { KeyRound, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { type Dataset } from "@/lib/api";
+import { type Consent, type Dataset, type Usage } from "@/lib/api";
 import { CATEGORY_META, type Category } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { formatDate, shortHash } from "@/lib/format";
 import { CategoryBadge, DatasetStatusBadge } from "./badges";
 
-export function DatasetCard({ dataset, showKeyWarning }: { dataset: Dataset; showKeyWarning?: boolean }) {
+/** Per-dataset totals; the API doesn't return them, so views count them from consent and usage lists. */
+export interface DatasetCounts {
+  activeConsents: number;
+  consents: number;
+  uses: number;
+}
+
+export function DatasetCard({
+  dataset,
+  counts,
+  showKeyWarning,
+}: {
+  dataset: Dataset;
+  counts?: DatasetCounts;
+  showKeyWarning?: boolean;
+}) {
   return (
     <Link
       href={`/datasets/${dataset.datasetId}`}
@@ -33,11 +48,13 @@ export function DatasetCard({ dataset, showKeyWarning }: { dataset: Dataset; sho
         <span className="font-mono text-xs text-neutral-3">{shortHash(dataset.cidDigest)}</span>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 border-t border-line pt-4 text-center">
-        <Metric label="Active consents" value={dataset.activeConsentsCount} />
-        <Metric label="All consents" value={dataset.consentsCount} />
-        <Metric label="Uses" value={dataset.usagesCount} />
-      </div>
+      {counts && (
+        <div className="grid grid-cols-3 gap-2 border-t border-line pt-4 text-center">
+          <Metric label="Active consents" value={counts.activeConsents} />
+          <Metric label="All consents" value={counts.consents} />
+          <Metric label="Uses" value={counts.uses} />
+        </div>
+      )}
 
       {showKeyWarning && dataset.active && !dataset.hasKey && (
         <p className="flex items-center gap-2 rounded-xl bg-warning-2 px-3 py-2 text-xs text-warning">
@@ -88,3 +105,22 @@ export function PendingDatasetCard({
     </Link>
   );
 }
+
+/** Counts per dataset id from the consents and usages already loaded for a view. */
+export function countByDataset(consents: Consent[] = [], usages: Usage[] = []) {
+  const counts = new Map<string, DatasetCounts>();
+  const get = (id: string) => {
+    let entry = counts.get(id);
+    if (!entry) counts.set(id, (entry = { activeConsents: 0, consents: 0, uses: 0 }));
+    return entry;
+  };
+  for (const consent of consents) {
+    const entry = get(consent.datasetId);
+    entry.consents += 1;
+    if (consent.status === "Valid") entry.activeConsents += 1;
+  }
+  for (const usage of usages) get(usage.datasetId).uses += 1;
+  return counts;
+}
+
+export const NO_COUNTS: DatasetCounts = { activeConsents: 0, consents: 0, uses: 0 };
