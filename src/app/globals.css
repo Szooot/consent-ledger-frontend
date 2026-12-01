@@ -1,26 +1,106 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --surface-1: #ffffff;
+  --surface-2: #f9f9f9;
+  --surface-3: rgba(19, 19, 19, 0.05);
+  --surface-3-hover: rgba(19, 19, 19, 0.08);
+  --surface-backdrop: rgba(19, 19, 19, 0.35);
+  --neutral-1: #131313;
+  --neutral-2: rgba(19, 19, 19, 0.63);
+  --neutral-3: rgba(19, 19, 19, 0.35);
+  --border: rgba(19, 19, 19, 0.08);
+  --border-strong: rgba(19, 19, 19, 0.14);
+  --accent-1: #ff37c7;
+  --accent-1-hover: #e82db4;
+  --accent-2: rgba(255, 55, 199, 0.08);
+  --accent-2-hover: rgba(255, 55, 199, 0.14);
+  --success: #0c8911;
+  --success-2: rgba(12, 137, 17, 0.1);
+  --warning: #c47f00;
+  --warning-2: rgba(238, 179, 23, 0.14);
+  --critical: #e10f0f;
+  --critical-2: rgba(225, 15, 15, 0.08);
+  --shadow-drawer: 0 0 0 1px var(--border), 0 12px 48px rgba(19, 19, 19, 0.12);
+}
+
+.dark {
+  --surface-1: #131313;
+  --surface-2: #1b1b1b;
+  --surface-3: rgba(255, 255, 255, 0.08);
+  --surface-3-hover: rgba(255, 255, 255, 0.12);
+  --surface-backdrop: rgba(0, 0, 0, 0.6);
+  --neutral-1: #ffffff;
+  --neutral-2: rgba(255, 255, 255, 0.65);
+  --neutral-3: rgba(255, 255, 255, 0.38);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --accent-2: rgba(255, 55, 199, 0.12);
+  --accent-2-hover: rgba(255, 55, 199, 0.2);
+  --success: #21c95e;
+  --success-2: rgba(33, 201, 94, 0.12);
+  --warning: #ffbf17;
+  --warning-2: rgba(255, 191, 23, 0.12);
+  --critical: #ff593c;
+  --critical-2: rgba(255, 89, 60, 0.12);
+  --shadow-drawer: 0 0 0 1px var(--border), 0 12px 48px rgba(0, 0, 0, 0.5);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-3-hover: var(--surface-3-hover);
+  --color-backdrop: var(--surface-backdrop);
+  --color-neutral-1: var(--neutral-1);
+  --color-neutral-2: var(--neutral-2);
+  --color-neutral-3: var(--neutral-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-accent-1: var(--accent-1);
+  --color-accent-1-hover: var(--accent-1-hover);
+  --color-accent-2: var(--accent-2);
+  --color-accent-2-hover: var(--accent-2-hover);
+  --color-success: var(--success);
+  --color-success-2: var(--success-2);
+  --color-warning: var(--warning);
+  --color-warning-2: var(--warning-2);
+  --color-critical: var(--critical);
+  --color-critical-2: var(--critical-2);
+  --shadow-drawer: var(--shadow-drawer);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--surface-1);
+  color: var(--neutral-1);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent-2-hover);
+}
+
+/* Soft pink glow behind the landing hero, like modern DEX front pages */
+.hero-glow {
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(255, 55, 199, 0.18) 0%, transparent 70%),
+    radial-gradient(40% 40% at 85% 20%, rgba(124, 92, 255, 0.12) 0%, transparent 70%);
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
