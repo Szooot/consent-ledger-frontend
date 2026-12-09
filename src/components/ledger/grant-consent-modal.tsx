@@ -268,7 +268,7 @@ export function GrantConsentModal({
             )}
           </div>
 
-          <Button size="lg" disabled={!canSubmit} onClick={submit}>
+          <Button size="lg" disabled={!canSubmit || actions.relayPending} onClick={submit}>
             Sign consent
           </Button>
         </div>
@@ -297,7 +297,7 @@ export function GrantConsentModal({
             <div className="space-y-3 rounded-2xl bg-critical-2 p-4 text-sm">
               <p className="text-critical">{steps.error}</p>
               <div className="flex gap-2">
-                <Button size="sm" onClick={submit}>
+                <Button size="sm" disabled={actions.relayPending} onClick={submit}>
                   Try again
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => { steps.reset(); setPhase("form"); }}>

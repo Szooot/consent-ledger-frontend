@@ -18,8 +18,19 @@ import {
   purposeHash,
   signatureDeadline,
 } from "@/lib/eip712";
+import {
+  acquireRelay,
+  forgetNonce,
+  markNonceUsed,
+  type NonceScope,
+  nextNonce,
+  useRelayPending,
+} from "@/lib/relay-nonces";
 import { useSession } from "@/providers/session";
 import { useWalletDrawer } from "@/providers/wallet-drawer";
+
+const STALE_NONCE_MESSAGE =
+  "The relayer rejected the signature: it was made for an outdated nonce, usually because another action from your wallet was recorded in the meantime. Please sign again.";
 
 interface ActionOptions {
   /** Called once the wallet signed, before the relayer submits the transaction. */
@@ -37,6 +48,7 @@ export function useLedgerActions() {
   const { mutateAsync: signTypedData } = useSignTypedData();
   const { mutateAsync: switchChain } = useSwitchChain();
   const { open } = useWalletDrawer();
+  const relayPending = useRelayPending();
 
   const requireOwner = useCallback(async (): Promise<Address> => {
     if (!address) {
@@ -74,32 +86,64 @@ export function useLedgerActions() {
 
   const refresh = useCallback(() => queryClient.invalidateQueries(), [queryClient]);
 
+  /**
+   * Runs one sign-and-relay round with a nonce that can't collide with another
+   * signature of the same owner on the same contract.
+   */
+  const withNonce = useCallback(
+    async <R,>(scope: NonceScope, owner: Address, run: (nonce: bigint) => Promise<R>): Promise<R> => {
+      const release = acquireRelay(scope, owner);
+      try {
+        const onchain = await (scope === "registry" ? registryNonce : consentNonce)(owner);
+        const nonce = nextNonce(scope, owner, onchain);
+        const result = await run(nonce);
+        markNonceUsed(scope, owner, nonce);
+        return result;
+      } catch (error) {
+        // The contracts hash the current nonce into the signed message, so a stale
+        // nonce surfaces as a signature from the wrong signer.
+        if (error instanceof ApiError && error.code === "InvalidSigner") {
+          forgetNonce(scope, owner);
+          throw new ApiError(STALE_NONCE_MESSAGE, error.status, "StaleNonce", error.body);
+        }
+        throw error;
+      } finally {
+        release();
+      }
+    },
+    [registryNonce, consentNonce],
+  );
+
   return useMemo(
     () => ({
+      /** A signed action is being relayed; start no other one until it finishes. */
+      relayPending,
+
       async registerDataset(
         { cidDigest, category }: { cidDigest: Hex; category: Category },
         options: ActionOptions = {},
       ) {
         const owner = await requireOwner();
         const deadline = signatureDeadline();
-        const nonce = await registryNonce(owner);
         const categoryValue = categoryIndex(category);
 
-        const signature = await signTypedData({
-          account: owner,
-          domain: datasetRegistryDomain,
-          types: datasetRegistryTypes,
-          primaryType: "RegisterDataset",
-          message: { owner, cidDigest, category: categoryValue, nonce, deadline },
-        });
-        options.onSigned?.();
+        const result = await withNonce("registry", owner, async (nonce) => {
+          const signature = await signTypedData({
+            account: owner,
+            domain: datasetRegistryDomain,
+            types: datasetRegistryTypes,
+            primaryType: "RegisterDataset",
+            message: { owner, cidDigest, category: categoryValue, nonce, deadline },
+          });
+          options.onSigned?.();
 
-        const result = await api.relay.register({
-          owner,
-          cidDigest,
-          category: categoryValue,
-          deadline,
-          signature,
+          return api.relay.register({
+            owner,
+            cidDigest,
+            category: categoryValue,
+            deadline,
+            signature,
+          });
         });
 
         addLocalActivity({
@@ -108,6 +152,7 @@ export function useLedgerActions() {
           title: `Registered dataset #${result.datasetId}`,
           description: category,
           txHash: result.txHash,
+          blockNumber: result.blockNumber,
           href: `/datasets/${result.datasetId}`,
           datasetId: result.datasetId,
         });
@@ -121,22 +166,23 @@ export function useLedgerActions() {
       ) {
         const owner = await requireOwner();
         const deadline = signatureDeadline();
-        const nonce = await registryNonce(owner);
 
-        const signature = await signTypedData({
-          account: owner,
-          domain: datasetRegistryDomain,
-          types: datasetRegistryTypes,
-          primaryType: "UpdateDataset",
-          message: { datasetId: BigInt(datasetId), cidDigest, nonce, deadline },
-        });
-        options.onSigned?.();
+        const result = await withNonce("registry", owner, async (nonce) => {
+          const signature = await signTypedData({
+            account: owner,
+            domain: datasetRegistryDomain,
+            types: datasetRegistryTypes,
+            primaryType: "UpdateDataset",
+            message: { datasetId: BigInt(datasetId), cidDigest, nonce, deadline },
+          });
+          options.onSigned?.();
 
-        const result = await api.relay.update({
-          datasetId: BigInt(datasetId),
-          cidDigest,
-          deadline,
-          signature,
+          return api.relay.update({
+            datasetId: BigInt(datasetId),
+            cidDigest,
+            deadline,
+            signature,
+          });
         });
 
         addLocalActivity({
@@ -144,6 +190,7 @@ export function useLedgerActions() {
           kind: "update",
           title: `Replaced file of dataset #${datasetId}`,
           txHash: result.txHash,
+          blockNumber: result.blockNumber,
           href: `/datasets/${datasetId}`,
           datasetId,
         });
@@ -154,18 +201,19 @@ export function useLedgerActions() {
       async deleteDataset({ datasetId }: { datasetId: string }, options: ActionOptions = {}) {
         const owner = await requireOwner();
         const deadline = signatureDeadline();
-        const nonce = await registryNonce(owner);
 
-        const signature = await signTypedData({
-          account: owner,
-          domain: datasetRegistryDomain,
-          types: datasetRegistryTypes,
-          primaryType: "DeleteDataset",
-          message: { datasetId: BigInt(datasetId), nonce, deadline },
+        const result = await withNonce("registry", owner, async (nonce) => {
+          const signature = await signTypedData({
+            account: owner,
+            domain: datasetRegistryDomain,
+            types: datasetRegistryTypes,
+            primaryType: "DeleteDataset",
+            message: { datasetId: BigInt(datasetId), nonce, deadline },
+          });
+          options.onSigned?.();
+
+          return api.relay.delete({ datasetId: BigInt(datasetId), deadline, signature });
         });
-        options.onSigned?.();
-
-        const result = await api.relay.delete({ datasetId: BigInt(datasetId), deadline, signature });
 
         addLocalActivity({
           account: owner,
@@ -173,6 +221,7 @@ export function useLedgerActions() {
           title: `Deleted dataset #${datasetId}`,
           description: "Key destroyed, file unreadable",
           txHash: result.txHash,
+          blockNumber: result.blockNumber,
           href: `/datasets/${datasetId}`,
           datasetId,
         });
@@ -195,34 +244,35 @@ export function useLedgerActions() {
       }, options: ActionOptions = {}) {
         const owner = await requireOwner();
         const deadline = signatureDeadline();
-        const nonce = await consentNonce(owner);
         const purpose = purposeHash(purposeText);
         const expiresAtSeconds = BigInt(Math.floor(expiresAt.getTime() / 1000));
 
-        const signature = await signTypedData({
-          account: owner,
-          domain: consentManagerDomain,
-          types: consentManagerTypes,
-          primaryType: "GrantConsent",
-          message: {
+        const result = await withNonce("consent", owner, async (nonce) => {
+          const signature = await signTypedData({
+            account: owner,
+            domain: consentManagerDomain,
+            types: consentManagerTypes,
+            primaryType: "GrantConsent",
+            message: {
+              datasetId: BigInt(datasetId),
+              grantee,
+              purpose,
+              expiresAt: expiresAtSeconds,
+              nonce,
+              deadline,
+            },
+          });
+          options.onSigned?.();
+
+          return api.relay.grant({
             datasetId: BigInt(datasetId),
             grantee,
             purpose,
+            purposeText,
             expiresAt: expiresAtSeconds,
-            nonce,
             deadline,
-          },
-        });
-        options.onSigned?.();
-
-        const result = await api.relay.grant({
-          datasetId: BigInt(datasetId),
-          grantee,
-          purpose,
-          purposeText,
-          expiresAt: expiresAtSeconds,
-          deadline,
-          signature,
+            signature,
+          });
         });
 
         addLocalActivity({
@@ -231,7 +281,9 @@ export function useLedgerActions() {
           title: `Granted consent on #${datasetId}`,
           description: `${granteeLabel ?? grantee} · ${purposeText}`,
           txHash: result.txHash,
+          blockNumber: result.blockNumber,
           href: `/consents/${result.consentId}`,
+          consentId: result.consentId,
           datasetId,
         });
         void refresh();
@@ -251,23 +303,24 @@ export function useLedgerActions() {
       }, options: ActionOptions = {}) {
         const owner = await requireOwner();
         const deadline = signatureDeadline();
-        const nonce = await consentNonce(owner);
 
-        const signature = await signTypedData({
-          account: owner,
-          domain: consentManagerDomain,
-          types: consentManagerTypes,
-          primaryType: "RevokeConsent",
-          message: { datasetId: BigInt(datasetId), grantee, purpose, nonce, deadline },
-        });
-        options.onSigned?.();
+        const result = await withNonce("consent", owner, async (nonce) => {
+          const signature = await signTypedData({
+            account: owner,
+            domain: consentManagerDomain,
+            types: consentManagerTypes,
+            primaryType: "RevokeConsent",
+            message: { datasetId: BigInt(datasetId), grantee, purpose, nonce, deadline },
+          });
+          options.onSigned?.();
 
-        const result = await api.relay.revoke({
-          datasetId: BigInt(datasetId),
-          grantee,
-          purpose,
-          deadline,
-          signature,
+          return api.relay.revoke({
+            datasetId: BigInt(datasetId),
+            grantee,
+            purpose,
+            deadline,
+            signature,
+          });
         });
 
         addLocalActivity({
@@ -276,14 +329,16 @@ export function useLedgerActions() {
           title: `Revoked consent on #${datasetId}`,
           description: label,
           txHash: result.txHash,
+          blockNumber: result.blockNumber,
           href: `/consents/${result.consentId}`,
+          consentId: result.consentId,
           datasetId,
         });
         void refresh();
         return result;
       },
     }),
-    [requireOwner, registryNonce, consentNonce, signTypedData, refresh],
+    [relayPending, requireOwner, withNonce, signTypedData, refresh],
   );
 }
 

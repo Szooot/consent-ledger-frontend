@@ -13,7 +13,7 @@ import { api } from "@/lib/api";
 import { CATEGORIES, CATEGORY_META, type Category } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { downloadBlob, type EncryptedFile, encryptFile } from "@/lib/crypto";
-import { cidToDigest, isUploadEnabled, uploadToIpfs } from "@/lib/ipfs";
+import { cidToDigest, isUploadEnabled, MAX_UPLOAD_BYTES, uploadToIpfs } from "@/lib/ipfs";
 import { useSession } from "@/providers/session";
 import { FilePicker } from "./file-picker";
 import { TxLink } from "./links";
@@ -94,8 +94,9 @@ export function DatasetFileModal({
       const encrypted = ctx.encrypted;
 
       if (!ctx.cidDigest) {
-        if (!upload.data) {
-          // No IPFS node configured: the user pins the encrypted file and pastes its CID.
+        if (!upload.data || encrypted.blob.size > MAX_UPLOAD_BYTES) {
+          // No pinning service configured, or the file is over the serverless body limit:
+          // the user pins the encrypted file and pastes its CID.
           steps.set("upload", "active");
           setPhase("manual");
           throw new ManualPinRequired();
@@ -193,7 +194,7 @@ export function DatasetFileModal({
             </div>
           )}
 
-          <Button size="lg" disabled={!canStart} onClick={() => run()}>
+          <Button size="lg" disabled={!canStart || actions.relayPending} onClick={() => run()}>
             {isRegister ? "Encrypt & register" : "Encrypt & replace"}
           </Button>
           <p className="text-center text-xs text-neutral-3">
@@ -207,8 +208,10 @@ export function DatasetFileModal({
           <div className="space-y-2 rounded-2xl bg-surface-2 p-4 text-sm">
             <p className="font-semibold">Pin the encrypted file on IPFS</p>
             <p className="text-neutral-2">
-              No IPFS node is configured for this app. Download the encrypted file, pin it with
-              your IPFS node or a pinning service (e.g.{" "}
+              {upload.data
+                ? `The encrypted file is over the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB upload limit.`
+                : "IPFS upload isn't configured for this app."}{" "}
+              Download the encrypted file, pin it with your IPFS node or a pinning service (e.g.{" "}
               <code className="rounded bg-surface-3 px-1 text-xs">ipfs add --cid-version=1 file.enc</code>
               ), then paste its CID below.
             </p>
@@ -231,7 +234,7 @@ export function DatasetFileModal({
               className="font-mono text-sm"
             />
           </Field>
-          <Button size="lg" disabled={!manualCid.trim()} onClick={continueWithCid}>
+          <Button size="lg" disabled={!manualCid.trim() || actions.relayPending} onClick={continueWithCid}>
             Continue
           </Button>
         </div>
@@ -260,7 +263,7 @@ export function DatasetFileModal({
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => run()}>
+                <Button size="sm" disabled={actions.relayPending} onClick={() => run()}>
                   Try again
                 </Button>
                 {keyFailed && flow.encrypted && (

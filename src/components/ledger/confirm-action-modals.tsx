@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Modal, Steps } from "@/components/ui/modal";
 import { useLedgerActions } from "@/hooks/use-ledger-actions";
 import { useSteps } from "@/hooks/use-steps";
+import { useRelayPending } from "@/lib/relay-nonces";
 
 function SignedActionModal({
   open,
@@ -35,6 +36,7 @@ function SignedActionModal({
   const steps = useSteps(["sign", "relay"] as const);
   const [phase, setPhase] = useState<"confirm" | "progress" | "done">("confirm");
   const [checked, setChecked] = useState(false);
+  const relayPending = useRelayPending();
 
   function close() {
     if (steps.running) return;
@@ -74,7 +76,7 @@ function SignedActionModal({
           <Button
             size="lg"
             variant="danger"
-            disabled={Boolean(confirmText) && !checked}
+            disabled={(Boolean(confirmText) && !checked) || relayPending}
             onClick={submit}
           >
             {confirmLabel}
@@ -93,7 +95,7 @@ function SignedActionModal({
           {steps.error && (
             <div className="space-y-3 rounded-2xl bg-critical-2 p-4 text-sm">
               <p className="text-critical">{steps.error}</p>
-              <Button size="sm" onClick={submit}>
+              <Button size="sm" disabled={relayPending} onClick={submit}>
                 Try again
               </Button>
             </div>

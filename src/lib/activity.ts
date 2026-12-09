@@ -22,8 +22,11 @@ export interface LocalActivity {
   title: string;
   description?: string;
   txHash?: Hex;
+  /** Block of the relayed transaction, compared with the indexer's finalized block. */
+  blockNumber?: string;
   href?: string;
   datasetId?: string;
+  consentId?: string;
   createdAt: number;
 }
 
