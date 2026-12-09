@@ -1,39 +1,8 @@
-import { CID } from "multiformats/cid";
-import * as Digest from "multiformats/hashes/digest";
-import { bytesToHex, type Hex, hexToBytes } from "viem";
+import { type Hex } from "viem";
 import { env } from "@/config/env";
+import { digestToCids, MAX_UPLOAD_BYTES } from "./cid";
 
-const SHA2_256 = 0x12;
-const DAG_PB = 0x70;
-const RAW = 0x55;
-
-/**
- * The contracts store only the SHA-256 digest of a CID. Any CIDv0/CIDv1 with a
- * sha2-256 multihash and a dag-pb or raw codec is accepted; when downloading,
- * both codecs are tried with the stored digest.
- */
-export function cidToDigest(value: string): Hex {
-  let cid: CID;
-  try {
-    cid = CID.parse(value.trim());
-  } catch {
-    throw new Error("That doesn't look like an IPFS CID");
-  }
-
-  if (cid.multihash.code !== SHA2_256 || cid.multihash.digest.length !== 32) {
-    throw new Error("Only sha2-256 CIDs are supported");
-  }
-  if (cid.code !== DAG_PB && cid.code !== RAW) {
-    throw new Error("Only dag-pb and raw CIDs are supported");
-  }
-
-  return bytesToHex(cid.multihash.digest);
-}
-
-export function digestToCids(digest: Hex): string[] {
-  const multihash = Digest.create(SHA2_256, hexToBytes(digest));
-  return [CID.createV1(DAG_PB, multihash).toString(), CID.createV1(RAW, multihash).toString()];
-}
+export { cidToDigest, digestToCids, MAX_UPLOAD_BYTES } from "./cid";
 
 export function gatewayUrl(cid: string) {
   return `${env.ipfsGatewayUrl}/ipfs/${cid}`;
@@ -51,6 +20,12 @@ export async function isUploadEnabled(): Promise<boolean> {
 }
 
 export async function uploadToIpfs(blob: Blob, filename: string): Promise<string> {
+  if (blob.size > MAX_UPLOAD_BYTES) {
+    throw new Error(
+      `The encrypted file is ${(blob.size / 1024 / 1024).toFixed(1)} MB, over the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB upload limit. Use a smaller file.`,
+    );
+  }
+
   const form = new FormData();
   form.append("file", blob, filename);
 
@@ -58,7 +33,12 @@ export async function uploadToIpfs(blob: Blob, filename: string): Promise<string
   const body = (await response.json().catch(() => ({}))) as { cid?: string; message?: string };
 
   if (!response.ok || !body.cid) {
-    throw new Error(body.message ?? `IPFS upload failed (${response.status})`);
+    throw new Error(
+      body.message ??
+        (response.status === 413
+          ? "The file is too large for the upload endpoint."
+          : `IPFS upload failed (${response.status})`),
+    );
   }
   return body.cid;
 }

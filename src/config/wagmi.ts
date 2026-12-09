@@ -7,7 +7,7 @@ const APP_NAME = "Consent Ledger";
 const metadata = {
   name: APP_NAME,
   description: "Tamper-proof consent registry for AI training data",
-  url: typeof window === "undefined" ? "https://localhost" : window.location.origin,
+  url: typeof window === "undefined" ? env.appUrl : window.location.origin,
   icons: [],
 };
 

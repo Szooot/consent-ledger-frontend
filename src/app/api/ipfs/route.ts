@@ -1,70 +1,97 @@
 import { connection, NextResponse } from "next/server";
+import { cidToDigest, MAX_UPLOAD_BYTES } from "@/lib/cid";
 
 /**
- * Uploads encrypted datasets to a Kubo-compatible IPFS RPC API, so the API
- * address and credentials stay on the server. The file is already encrypted in
- * the browser; this route never sees plaintext or keys.
+ * Pins encrypted datasets on IPFS through Pinata, so the JWT stays on the
+ * server. The file is already encrypted in the browser; this route never sees
+ * plaintext or keys.
+ *
+ * Vercel caps serverless request bodies at 4.5 MB, hence MAX_UPLOAD_BYTES.
  */
-const MAX_UPLOAD_BYTES = 60 * 1024 * 1024;
+const PINATA_UPLOAD_URL = "https://uploads.pinata.cloud/v3/files";
 
-function config() {
-  const url = process.env.IPFS_API_URL?.trim();
-  return url ? { url: url.replace(/\/$/, ""), auth: process.env.IPFS_API_AUTH?.trim() } : null;
+function pinataJwt() {
+  const jwt = process.env.PINATA_JWT?.trim();
+  return jwt ? jwt : null;
 }
 
 export async function GET() {
   await connection();
-  return NextResponse.json({ enabled: config() !== null });
+  return NextResponse.json({ enabled: pinataJwt() !== null, maxBytes: MAX_UPLOAD_BYTES });
 }
 
 export async function POST(request: Request) {
-  const ipfs = config();
-  if (!ipfs) {
+  const jwt = pinataJwt();
+  if (!jwt) {
     return NextResponse.json({ message: "IPFS upload isn't configured" }, { status: 501 });
   }
 
   const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > MAX_UPLOAD_BYTES) {
-    return NextResponse.json({ message: "File is too large" }, { status: 413 });
+  if (length > MAX_UPLOAD_BYTES + 64 * 1024) {
+    return NextResponse.json({ message: tooLarge() }, { status: 413 });
   }
 
-  const form = await request.formData();
-  const file = form.get("file");
+  let file: FormDataEntryValue | null;
+  try {
+    file = (await request.formData()).get("file");
+  } catch {
+    return NextResponse.json({ message: "Expected a multipart upload" }, { status: 400 });
+  }
   if (!(file instanceof Blob)) {
     return NextResponse.json({ message: "Missing file" }, { status: 400 });
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return NextResponse.json({ message: tooLarge() }, { status: 413 });
   }
 
   const upstream = new FormData();
   upstream.append("file", file, "dataset.enc");
-
-  // CIDv1 with dag-pb leaves, so the root is always a sha2-256 dag-pb CID.
-  const url = `${ipfs.url}/api/v0/add?cid-version=1&raw-leaves=false&pin=true&quieter=true`;
+  upstream.append("network", "public");
+  upstream.append("name", `consent-ledger-${Date.now()}.enc`);
+  upstream.append("cid_version", "v1");
 
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetch(PINATA_UPLOAD_URL, {
       method: "POST",
       body: upstream,
-      headers: ipfs.auth ? { Authorization: ipfs.auth } : undefined,
+      headers: { Authorization: `Bearer ${jwt}` },
     });
   } catch {
-    return NextResponse.json({ message: "IPFS node is unreachable" }, { status: 502 });
+    return NextResponse.json({ message: "Pinata is unreachable" }, { status: 502 });
   }
 
   const text = await response.text();
   if (!response.ok) {
+    const reason =
+      response.status === 401 || response.status === 403
+        ? "Pinata rejected the JWT (check PINATA_JWT and its files:write scope)"
+        : `Pinata rejected the upload (${response.status}): ${text.slice(0, 200)}`;
+    return NextResponse.json({ message: reason }, { status: 502 });
+  }
+
+  let cid: string | undefined;
+  try {
+    cid = (JSON.parse(text) as { data?: { cid?: string } }).data?.cid;
+  } catch {
+    cid = undefined;
+  }
+  if (!cid) {
+    return NextResponse.json({ message: "Pinata returned no CID" }, { status: 502 });
+  }
+
+  try {
+    cidToDigest(cid);
+  } catch (error) {
     return NextResponse.json(
-      { message: `IPFS node rejected the upload: ${text.slice(0, 200)}` },
+      { message: `Pinata returned an unsupported CID ${cid}: ${(error as Error).message}` },
       { status: 502 },
     );
   }
 
-  // The response is NDJSON; the last line describes the root.
-  const lines = text.trim().split("\n");
-  const last = JSON.parse(lines[lines.length - 1]) as { Hash?: string };
-  if (!last.Hash) {
-    return NextResponse.json({ message: "IPFS node returned no CID" }, { status: 502 });
-  }
+  return NextResponse.json({ cid });
+}
 
-  return NextResponse.json({ cid: last.Hash });
+function tooLarge() {
+  return `File is too large. The upload limit is ${MAX_UPLOAD_BYTES / 1024 / 1024} MB; pin larger files yourself and paste the CID.`;
 }
