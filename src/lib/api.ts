@@ -1,6 +1,7 @@
 import { type Address, type Hex } from "viem";
 import { env } from "@/config/env";
 import { type Category } from "./categories";
+import { withPurposeText } from "./purposes";
 
 // ---------------------------------------------------------------------------
 // Types mirroring consent-ledger-backend responses
@@ -322,8 +323,9 @@ export const api = {
       status?: ConsentStatus;
       limit?: number;
       offset?: number;
-    }) => request<Page<Consent>>("/consents", { query }),
-    consent: (consentId: string) => request<ConsentDetails>(`/consents/${consentId}`),
+    }) => request<Page<Consent>>("/consents", { query }).then(withPurposeTexts),
+    consent: (consentId: string) =>
+      request<ConsentDetails>(`/consents/${consentId}`).then(withPurposeText),
     usages: (query: {
       datasetId?: string;
       owner?: string;
@@ -331,9 +333,13 @@ export const api = {
       consentId?: string;
       limit?: number;
       offset?: number;
-    }) => request<Page<Usage>>("/usages", { query }),
+    }) => request<Page<Usage>>("/usages", { query }).then(withPurposeTexts),
   },
 };
+
+function withPurposeTexts<T extends { purpose: Hex; purposeText: string | null }>(page: Page<T>): Page<T> {
+  return { ...page, items: page.items.map(withPurposeText) };
+}
 
 export function isNotFound(error: unknown) {
   return error instanceof ApiError && error.status === 404;

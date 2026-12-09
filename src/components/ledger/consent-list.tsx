@@ -51,7 +51,7 @@ export function ConsentList({
               <Link
                 href={`/consents/${consent.consentId}`}
                 className="truncate font-semibold hover:text-accent-1"
-                title={consent.purposeText ?? consent.purpose}
+                title={consent.purposeText ? `${consent.purposeText}\n${consent.purpose}` : consent.purpose}
               >
                 {purposeLabel(consent)}
               </Link>
