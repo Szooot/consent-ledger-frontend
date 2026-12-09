@@ -10,6 +10,7 @@ import { countByDataset, DatasetCard, NO_COUNTS, PendingDatasetCard } from "@/co
 import { DatasetFileModal } from "@/components/ledger/dataset-file-modal";
 import { WalletGate } from "@/components/ledger/gates";
 import { IndexerNotice } from "@/components/ledger/indexer-notice";
+import { PendingIndexing } from "@/components/ledger/pending-indexing";
 import { Button } from "@/components/ui/button";
 import { EmptyState, SegmentedControl, Skeleton, Stat } from "@/components/ui/primitives";
 import { useActivity, useConsents, useDatasets, useUsages } from "@/hooks/use-ledger";
@@ -88,6 +89,8 @@ function OwnerDashboard() {
           </Button>
         }
       />
+
+      <PendingIndexing account={address} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat label="Active datasets" value={formatCount(totals.active)} loading={datasets.isLoading} />

@@ -75,6 +75,7 @@ export function AccessDataModal({
             title: `Accessed dataset #${consent.datasetId}`,
             description: consent.purposeText ?? undefined,
             txHash: released.txHash,
+            datasetId: consent.datasetId,
           });
         }
       }

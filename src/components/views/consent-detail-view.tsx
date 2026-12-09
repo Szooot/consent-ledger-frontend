@@ -11,6 +11,7 @@ import { ConsentStatusBadge } from "@/components/ledger/badges";
 import { RevokeConsentModal } from "@/components/ledger/confirm-action-modals";
 import { purposeLabel } from "@/components/ledger/consent-list";
 import { AddressLink, TxLink } from "@/components/ledger/links";
+import { PendingIndexing, usePendingIndexing } from "@/components/ledger/pending-indexing";
 import { Button } from "@/components/ui/button";
 import { Card, CopyButton, EmptyState, KeyValue, Skeleton } from "@/components/ui/primitives";
 import { useConsent, useOnchainConsent, useUsages } from "@/hooks/use-ledger";
@@ -52,6 +53,7 @@ function ConsentDetail({ consentId }: { consentId: string }) {
   );
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
+  const pending = usePendingIndexing({ account: address, consentId });
 
   if (consent.isLoading) {
     return (
@@ -63,6 +65,14 @@ function ConsentDetail({ consentId }: { consentId: string }) {
   }
 
   if (!data) {
+    if (pending.length > 0) {
+      return (
+        <Shell>
+          <PageHeader title="Consent pending indexing" description={<span className="font-mono text-sm">{shortHash(consentId)}</span>} />
+          <PendingIndexing account={address} consentId={consentId} />
+        </Shell>
+      );
+    }
     return (
       <Shell>
         <EmptyState
@@ -80,6 +90,7 @@ function ConsentDetail({ consentId }: { consentId: string }) {
 
   return (
     <Shell>
+      <PendingIndexing account={address} consentId={consentId} />
       <PageHeader
         eyebrow={
           <Link href={`/datasets/${data.datasetId}`} className="hover:text-neutral-1">
@@ -190,7 +201,13 @@ function ConsentDetail({ consentId }: { consentId: string }) {
                 #{data.datasetId}
               </Link>
             </KeyValue>
-            <KeyValue label="Purpose">{data.purposeText ?? "—"}</KeyValue>
+            <KeyValue label="Purpose">
+              {data.purposeText ?? (
+                <span className="text-neutral-3" title={`Purpose text unknown. Hash: ${data.purpose}`}>
+                  Unknown text ({shortHash(data.purpose)})
+                </span>
+              )}
+            </KeyValue>
             <KeyValue label="Purpose hash">
               <span className="inline-flex items-center gap-1 font-mono">
                 {shortHash(data.purpose)} <CopyButton value={data.purpose} />

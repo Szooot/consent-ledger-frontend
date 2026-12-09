@@ -8,6 +8,7 @@ import { AccessDataModal } from "@/components/ledger/access-data-modal";
 import { ConsentList } from "@/components/ledger/consent-list";
 import { WalletGate } from "@/components/ledger/gates";
 import { IndexerNotice } from "@/components/ledger/indexer-notice";
+import { PendingIndexing } from "@/components/ledger/pending-indexing";
 import { TxLink } from "@/components/ledger/links";
 import { Button } from "@/components/ui/button";
 import { EmptyState, SegmentedControl, Skeleton, Stat } from "@/components/ui/primitives";
@@ -56,6 +57,8 @@ function GranteeDashboard() {
       />
 
       <CompanyBanner company={company.data} loading={company.isLoading} />
+
+      <PendingIndexing account={address} kinds={["access"]} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat label="Active consents" value={formatCount(totals.active)} loading={all.isLoading} />
@@ -139,7 +142,11 @@ function GranteeDashboard() {
                       </Link>
                     </td>
                     <td className="max-w-[240px] truncate px-4 py-3">
-                      <Link href={`/consents/${usage.consentId}`} className="hover:text-accent-1">
+                      <Link
+                        href={`/consents/${usage.consentId}`}
+                        className="hover:text-accent-1"
+                        title={usage.purposeText ? `${usage.purposeText}\n${usage.purpose}` : usage.purpose}
+                      >
                         {usage.purposeText ?? shortHash(usage.purpose)}
                       </Link>
                     </td>

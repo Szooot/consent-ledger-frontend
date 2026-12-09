@@ -11,6 +11,7 @@ import { DeleteDatasetModal, RevokeConsentModal } from "@/components/ledger/conf
 import { ConsentList, purposeLabel } from "@/components/ledger/consent-list";
 import { DatasetFileModal } from "@/components/ledger/dataset-file-modal";
 import { GrantConsentModal } from "@/components/ledger/grant-consent-modal";
+import { PendingIndexing } from "@/components/ledger/pending-indexing";
 import { AddressLink, TxLink } from "@/components/ledger/links";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CopyButton, EmptyState, KeyValue, SegmentedControl, Skeleton } from "@/components/ui/primitives";
@@ -159,6 +160,8 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
           ~15 minutes). Consents and history will show up then.
         </p>
       )}
+
+      <PendingIndexing account={address} datasetId={datasetId} />
 
       {isOwner && active && db && !db.hasKey && (
         <p className="flex items-start gap-2 rounded-2xl bg-warning-2 px-4 py-3 text-sm text-warning">
