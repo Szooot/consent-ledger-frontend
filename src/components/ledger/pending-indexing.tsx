@@ -8,7 +8,6 @@ import { env, explorerUrl } from "@/config/env";
 import { useIndexerStatus } from "@/hooks/use-ledger";
 import { useNow } from "@/hooks/use-now";
 import { type LocalActivity, type LocalActivityKind, useLocalActivity } from "@/lib/activity";
-import { TxLink } from "./links";
 
 /** Entries without a block number count as pending for this long. */
 const FALLBACK_WINDOW_MS = 20 * 60_000;
@@ -95,7 +94,6 @@ function PendingRow({ entry }: { entry: LocalActivity }) {
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-3 text-xs">
-        {entry.txHash && <TxLink hash={entry.txHash} />}
         {url && (
           <a
             href={url}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Info, KeyRound, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { ArrowUpRight, KeyRound, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { use, useMemo, useState } from "react";
 import { isAddressEqual } from "viem";
@@ -110,11 +110,6 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   return (
     <Shell>
       <PageHeader
-        eyebrow={
-          <Link href="/explore" className="hover:text-neutral-1">
-            Explore
-          </Link>
-        }
         title={
           <span className="flex items-center gap-3">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-surface-2 text-2xl">
@@ -152,14 +147,6 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
           )
         }
       />
-
-      {!db && chain && (
-        <p className="flex items-start gap-2 rounded-2xl bg-accent-2 px-4 py-3 text-sm">
-          <Info className="mt-0.5 size-4 shrink-0 text-accent-1" />
-          This dataset is on-chain but not indexed yet (the indexer waits for finalized blocks,
-          ~15 minutes). Consents and history will show up then.
-        </p>
-      )}
 
       <PendingIndexing account={address} datasetId={datasetId} />
 
