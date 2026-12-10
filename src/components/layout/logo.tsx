@@ -1,21 +1,23 @@
 export function Logo({ size = 32 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <defs>
-        <linearGradient id="cl-logo" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FF37C7" />
-          <stop offset="1" stopColor="#8B5CF6" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="10" fill="url(#cl-logo)" />
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
       <path
-        d="M9.5 16.5 14 21l8.5-9.5"
-        stroke="#fff"
-        strokeWidth="3"
+        d="M32 5 L53 12.5 V30 C53 44.5 44 53.5 32 59 C20 53.5 11 44.5 11 30 V12.5 Z"
         fill="none"
-        strokeLinecap="round"
+        stroke="var(--neutral-1)"
+        strokeWidth="5"
         strokeLinejoin="round"
       />
+      <g
+        stroke="var(--accent-1)"
+        fill="none"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="32" cy="24" r="6.5" />
+        <path d="M32 30.5 V47 M32 40 H38.5 M32 47 H37" />
+      </g>
     </svg>
   );
 }

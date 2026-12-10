@@ -76,4 +76,4 @@ export function WalletConnectView({
   );
 }
 
-const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#FF37C7"/><path d="M20 33.5 28 41l16-18" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#12141C"/><path d="M32 9 L50 15.5 V30.5 C50 43 42.5 50.5 32 55 C21.5 50.5 14 43 14 30.5 V15.5 Z" fill="none" stroke="#fff" stroke-width="4.5" stroke-linejoin="round"/><circle cx="32" cy="25" r="5.5" fill="none" stroke="#FF37C7" stroke-width="4.5"/><path d="M32 30.5 V45 M32 39 H37.5 M32 45 H36.5" fill="none" stroke="#FF37C7" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
