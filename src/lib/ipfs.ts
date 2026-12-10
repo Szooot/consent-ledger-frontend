@@ -8,6 +8,15 @@ export function gatewayUrl(cid: string) {
   return `${env.ipfsGatewayUrl}/ipfs/${cid}`;
 }
 
+export async function resolveCid(digest: Hex): Promise<string | null> {
+  for (const cid of digestToCids(digest)) {
+    try {
+      if ((await fetch(gatewayUrl(cid), { method: "HEAD" })).ok) return cid;
+    } catch {}
+  }
+  return null;
+}
+
 export async function isUploadEnabled(): Promise<boolean> {
   try {
     const response = await fetch("/api/ipfs", { cache: "no-store" });

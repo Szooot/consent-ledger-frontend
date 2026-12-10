@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpRight, KeyRound, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { use, useMemo, useState } from "react";
 import { isAddressEqual } from "viem";
@@ -19,7 +20,7 @@ import { useConsents, useDataset, useOnchainDataset, useUsages } from "@/hooks/u
 import { type Consent, type ConsentStatus } from "@/lib/api";
 import { CATEGORY_META } from "@/lib/categories";
 import { formatDate, formatDateTime, shortHash } from "@/lib/format";
-import { digestToCids, gatewayUrl } from "@/lib/ipfs";
+import { digestToCids, gatewayUrl, resolveCid } from "@/lib/ipfs";
 import { consentActivity, datasetHistoryActivity, mergeActivity, usageActivity } from "@/lib/ledger-activity";
 import { PageHeader } from "./page-header";
 
@@ -59,6 +60,14 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
   const loading = onchain.isLoading && indexed.isLoading;
   const chain = onchain.data;
   const db = indexed.data;
+
+  const fileDigest = chain?.cidDigest ?? db?.cidDigest;
+  const fileCid = useQuery({
+    queryKey: ["ipfs-cid", fileDigest],
+    queryFn: () => resolveCid(fileDigest!),
+    enabled: Boolean(fileDigest),
+    staleTime: Infinity,
+  });
 
   // Exact dataset events plus the latest grant/revocation of each consent and every use.
   const activity = useMemo(
@@ -242,7 +251,7 @@ function DatasetDetail({ datasetId }: { datasetId: string }) {
             {cidDigest && (
               <KeyValue label="Encrypted file">
                 <a
-                  href={gatewayUrl(digestToCids(cidDigest)[0])}
+                  href={gatewayUrl(fileCid.data ?? digestToCids(cidDigest)[1])}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-0.5 hover:text-accent-1"
